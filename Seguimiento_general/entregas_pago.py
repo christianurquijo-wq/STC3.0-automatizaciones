@@ -5,8 +5,9 @@ nombre:
   * carpeta «Pago N» (y sus subcarpetas) → pago N;
   * archivo con «Aprobados» → personas aprobadas por la SDDE en ese pago;
   * archivo con «Eliminados» → personas eliminadas en ese pago (solo para la auditoría);
-  * archivo con «Presentados» → personas presentadas a la SDDE en ese pago, mientras llegan los aprobados
-    (p. ej. «Pago 3/Presentados Pago 3.xlsx»; si el nombre dice «Pago 3.1», es la sub-entrega 3.1);
+  * archivo con «Presentados» o «Entregado(s)» → personas presentadas a la SDDE en ese pago, mientras llegan los
+    aprobados (p. ej. «Pago 3/Presentados Pago 3.xlsx» o «Pago 3/Entregados Pago 3.1.xlsx»; si el nombre dice
+    «Pago 3.1» / «Entregado 3.1», es la sub-entrega 3.1 y también sirve para marcar la sub-entrega de los aprobados);
   * archivo «Formato de Clasificación y Seguimiento» cuyo NOMBRE dice «Pago N.1» / «Pago. N.1» / «Entrega N.1» →
     personas reportadas en la sub-entrega N.1.
 Las copias («(1)», «(2) (2)») se suman: una persona aprobada en cualquiera de los archivos del pago queda aprobada.
@@ -60,14 +61,14 @@ def clasificar(ruta: str) -> Archivo:
             pago = int(m.group(1))
             break
     sub = ""
-    m = re.search(r"(?:pago|entrega)[\s.]*(\d+\.\d+)", nombre)
+    m = re.search(r"(?:pago|entregad[oa]s?|entrega)[\s.]*(\d+\.\d+)", nombre)
     if m:
         sub = m.group(1)
     if "eliminad" in nombre:
         tipo = "ELIMINADOS"
     elif "aprobad" in nombre:
         tipo = "APROBADOS"
-    elif "presentad" in nombre:
+    elif "presentad" in nombre or "entregad" in nombre:
         tipo = "PRESENTADOS"
     elif "clasificaci" in nombre and "seguimiento" in nombre:
         tipo = "FCS"
@@ -168,7 +169,7 @@ def _orden(etiqueta: str) -> tuple:
 def _subentregas(archivos: list[Archivo]) -> dict[tuple[int, str], str]:
     sub_de: dict[tuple[int, str], str] = {}
     for a in archivos:
-        if a.tipo == "FCS" and a.sub:
+        if a.tipo in ("FCS", "PRESENTADOS") and a.sub:
             for d in a.docs:
                 sub_de[(a.pago, d)] = a.sub
     return sub_de
