@@ -69,7 +69,7 @@ def definiciones(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, pd.DataFrame
         ("Básico", "Paquete BÁSICO (cualquier Reporte)", basico, "candidato barras Looker"),
         ("Básico", "Paquete BÁSICO con Reporte no vacío", basico & rep.ne(""), "candidato barras Looker"),
         ("Básico", "Paquete BÁSICO, Reporte finalizado, sin bajas", fin & basico & ~baja, "referencia"),
-        ("Básico", "Paquete BÁSICO con Hito «Pago N» o «En ruta»", basico & hito.ne(""), "referencia"),
+        ("Básico", "Paquete BÁSICO con Hito «Pago N», «Presentado Pago N» o «En ruta»", basico & hito.ne(""), "referencia"),
         ("Básico", "Columna «Orientado» = 1 y paquete BÁSICO", basico & flag("orientado"), "referencia"),
         ("Especializado", "Estado formación FINALIZADO o CERTIFICADO (cualquier paquete)", form_ok,
          "Streamlit (cabecera) y Looker (% Especializados)"),

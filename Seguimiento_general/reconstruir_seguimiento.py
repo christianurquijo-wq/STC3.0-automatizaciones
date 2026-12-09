@@ -114,13 +114,19 @@ def hitos_de_pago(gc: gspread.Client, avisos: list[str]):
     except Exception as e:  # noqa: BLE001 -- sin la carpeta, BH se deja como estaba
         avisos.append(f"Entregas mensuales: no se pudo leer la carpeta ({type(e).__name__}: {str(e)[:160]}); "
                       "la columna BH «Hito» no se actualizó")
-        return None, {}, []
-    if not any(a.tipo == "APROBADOS" for a in archivos):
-        avisos.append("Entregas mensuales: no encontré archivos «Aprobados»; BH no se actualizó")
-        return None, {}, archivos
+        return None, {}, [], {}
+    if not any(a.tipo in ("APROBADOS", "PRESENTADOS") for a in archivos):
+        avisos.append("Entregas mensuales: no encontré archivos «Aprobados» ni «Presentados»; BH no se actualizó")
+        return None, {}, archivos, {}
     aprob, elim = E.hitos(archivos)
     log(f"Aprobados por pago: {pd.Series(list(aprob.values())).value_counts().sort_index().to_dict()}")
-    return aprob, elim, archivos
+    # Presentados de los pagos que aún no tienen aprobados: «Presentado Pago N» hasta que lleguen los aprobados
+    pres, re_pres = E.presentados(archivos, aprob)
+    if pres or re_pres:
+        log(f"Presentados pendientes de aprobación (pagos {E.pagos_sin_aprobados(archivos)}): "
+            f"{pd.Series(list(pres.values())).value_counts().sort_index().to_dict()}"
+            + (f" · {len(re_pres)} ya aprobados en otro pago (no cambian)" if re_pres else ""))
+    return aprob, elim, archivos, {"pendientes": pres, "ya_aprobados": re_pres}
 
 
 def leer_rangos(libro: gspread.Spreadsheet, rangos: list[str]) -> list[list[list]]:
@@ -296,8 +302,9 @@ def escribir_auditoria(seg: gspread.Spreadsheet, aud: pd.DataFrame) -> None:
     log(f"Auditoría JCO: {len(aud)} hallazgos en «{HOJA_AUDITORIA}» · {aud['Hallazgo'].value_counts().to_dict()}")
 
 
-def auditoria_pagos(tabla: pd.DataFrame, aprob: dict, elim: dict) -> pd.DataFrame:
-    """Casos para revisar del Hito: eliminados sin aprobación posterior y aprobados que no están en el seguimiento."""
+def auditoria_pagos(tabla: pd.DataFrame, aprob: dict, elim: dict, pres: dict | None = None) -> pd.DataFrame:
+    """Casos para revisar del Hito: eliminados sin aprobación posterior, aprobados o presentados que no están en el
+    seguimiento y personas ya aprobadas que aparecen presentadas otra vez en un pago pendiente."""
     seg = tabla.assign(_k=tabla["F"].map(M.norm_doc)).drop_duplicates("_k").set_index("_k")
     filas = []
     for d, pagos in elim.items():
@@ -308,6 +315,15 @@ def auditoria_pagos(tabla: pd.DataFrame, aprob: dict, elim: dict) -> pd.DataFram
     for d, p in aprob.items():
         if d not in seg.index:
             filas.append((d, "", f"Aprobado en {p} pero no está en el seguimiento", "", ""))
+    pres = pres or {}
+    for d, p in pres.get("pendientes", {}).items():
+        if d not in seg.index:
+            filas.append((d, "", f"{p} pero no está en el seguimiento", "", ""))
+    for d, p in pres.get("ya_aprobados", {}).items():
+        s = seg.loc[d] if d in seg.index else None
+        filas.append((d, "" if s is None else (s.get("Q", "") or s.get("AA", "")),
+                      f"{p} pero ya estaba aprobado en {aprob.get(d, '')} (se deja el pago aprobado)",
+                      "" if s is None else s.get("BH", ""), "" if s is None else s.get("BT", "")))
     return pd.DataFrame(filas, columns=["Cédula", "Nombre", "Hallazgo", "Hito en el seguimiento",
                                         "Momento del proceso (Back UP)"])
 
@@ -397,8 +413,10 @@ def main(destino: str | None = None) -> None:
         base = pd.concat([base, extra], ignore_index=True)
         log(f"Cédulas nuevas agregadas al final: {len(nuevas)}")
 
-    aprob, elim, _ = hitos_de_pago(gc, avisos)
-    tabla = M.calcular(base, fuentes, remisiones, aprob)
+    aprob, elim, _, pres = hitos_de_pago(gc, avisos)
+    # BH: aprobados mandan; los presentados pendientes se marcan «Presentado Pago N» hasta que lleguen los aprobados
+    hitos_bh = None if aprob is None else {**pres.get("pendientes", {}), **aprob}
+    tabla = M.calcular(base, fuentes, remisiones, hitos_bh)
     tabla = tabla[[M.get_column_letter(i + 1) for i in range(len(M.ENCABEZADOS))]]
     repetidas = int((tabla["B"].map(lambda v: isinstance(v, int) and v > 1)).sum())
     resumen = tabla["BT"].value_counts().to_dict()
@@ -421,7 +439,7 @@ def main(destino: str | None = None) -> None:
         escribir_prueba(seg, tabla)
     escribir_auditoria(seg, M.auditoria_jco(tabla, fuentes))
     if aprob is not None:
-        escribir_auditoria_pagos(seg, auditoria_pagos(tabla, aprob, elim))
+        escribir_auditoria_pagos(seg, auditoria_pagos(tabla, aprob, elim, pres))
     for a in avisos:
         log(f"AVISO: {a}")
     log(f"Listo en {time.time() - t0:.0f} s")

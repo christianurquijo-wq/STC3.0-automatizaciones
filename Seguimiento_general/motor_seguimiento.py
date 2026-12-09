@@ -290,7 +290,8 @@ def calcular(base: pd.DataFrame, fuentes: dict[str, pd.DataFrame], remisiones: p
         "6.Baja" if b else "5.Certificado" if s_ else "4.Formado" if r else "3.Orientado" if q else
         "2.Verificado" if p else "1.En verificación" if o else "0.Sin gestión"
         for b, s_, r, q, p, o in zip(es_baja, out["BS"], out["BR"], out["BQ"], out["BP"], out["BO"])]
-    # BH · Hito = pago en que la SDDE aprobó a la persona («Pago 1», «Pago 2.1», …; ver entregas_pago.py). Sin
+    # BH · Hito = pago en que la SDDE aprobó a la persona («Pago 1», «Pago 2.1», …; ver entregas_pago.py), o
+    # «Presentado Pago N» si fue presentada en un pago que aún no tiene archivo de aprobados. Sin
     # aprobación: «En ruta» si va en el proceso (Back UP entre 1 y 5) o vacío (0.Sin gestión o 6.Baja). Si no se
     # pudo leer la carpeta de entregas (hitos_pago=None), BH queda como estaba.
     if hitos_pago is not None:
